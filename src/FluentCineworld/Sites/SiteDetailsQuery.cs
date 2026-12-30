@@ -23,6 +23,11 @@ namespace FluentCineworld.Sites
 
             var response = await GetResponse(cancellationToken).ConfigureAwait(false);
 
+            if (response?.Body?.Cinemas == null)
+            {
+                return null;
+            }
+
             var allSites = response.Body.Cinemas.Select(Map).ToList();
             var targetSite = allSites.SingleOrDefault(site => site.Id == cinema.Id);
 

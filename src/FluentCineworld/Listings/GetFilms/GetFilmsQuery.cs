@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -31,7 +32,7 @@ namespace FluentCineworld.Listings.GetFilms
 
             var response = await GetResponse(cinema, date, cancellationToken).ConfigureAwait(false);
 
-            if (response?.Body == null)
+            if (response?.Body?.Films == null)
             {
                 return Enumerable.Empty<Film>();
             }
@@ -40,7 +41,7 @@ namespace FluentCineworld.Listings.GetFilms
                 .Body.Films.Select(MapWithoutShowings)
                 .ToDictionary(film => film.Id, film => film);
 
-            AssignEventsToFilms(date, films, response.Body.Events);
+            AssignEventsToFilms(date, films, response.Body.Events ?? Array.Empty<EventDto>());
 
             return films.Values;
         }
@@ -66,6 +67,7 @@ namespace FluentCineworld.Listings.GetFilms
                 Id = filmDto.Id,
                 Name = _filmNameFormatter.Format(filmDto.Name),
                 Duration = filmDto.Length,
+                Days = Array.Empty<Day>(),
             };
         }
 
@@ -79,7 +81,10 @@ namespace FluentCineworld.Listings.GetFilms
 
             foreach (var group in groupedEvents)
             {
-                var film = films[group.Key];
+                if (group.Key == null || !films.TryGetValue(group.Key, out var film))
+                {
+                    continue;
+                }
 
                 var day = CreateDay(date, group);
                 film.Days = new List<Day> { day };
@@ -95,12 +100,15 @@ namespace FluentCineworld.Listings.GetFilms
 
         private Showing Map(EventDto eventDto)
         {
+            var attributeIds = eventDto.AttributeIds ?? Array.Empty<string>();
             return new Showing
             {
-                Time = DateTime.ParseExact(eventDto.EventDateTime, "yyyy-MM-ddTHH:mm:ss", null),
-                AttributeIds = eventDto.AttributeIds,
+                Time = DateTime.ParseExact(
+                    eventDto.EventDateTime, "yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture
+                ),
+                AttributeIds = attributeIds,
                 AttributeTexts = ShowingAttributes
-                    .All.Where(attribute => eventDto.AttributeIds.Contains(attribute.Id))
+                    .All.Where(attribute => attributeIds.Contains(attribute.Id))
                     .Select(attribute => attribute.Text)
                     .ToList(),
             };
@@ -109,7 +117,7 @@ namespace FluentCineworld.Listings.GetFilms
         private string GetRating(EventDto eventDto)
         {
             var ageRestrictionAttribute = ShowingAttributes.AgeRestrictions.FirstOrDefault(
-                attribute => eventDto.AttributeIds.Contains(attribute.Id)
+                attribute => eventDto.AttributeIds?.Contains(attribute.Id) == true
             );
 
             return ageRestrictionAttribute?.Text;
