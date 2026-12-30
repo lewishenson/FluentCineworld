@@ -24,7 +24,7 @@ namespace FluentCineworld.Listings.GetDates
 
             var response = await GetResponse(cinema, cancellationToken).ConfigureAwait(false);
 
-            return response?.Body == null
+            return response?.Body?.Dates == null
                 ? Enumerable.Empty<DateOnly>()
                 : response.Body.Dates.Select(DateOnly.FromDateTime);
         }
